@@ -15,7 +15,7 @@ const dead = new WeakSet();   // units whose death is already counted
 // KILL POINTS (Juna Fruit rewards)
 // ==========================================
 
-export const JUNA_POINTS = 200;
+export const JUNA_POINTS = 100;
 
 const DRAGON_CLASSES = new Set(["Manakete", "DracoZombie"]);
 const points = {};    // team -> kill points earned
