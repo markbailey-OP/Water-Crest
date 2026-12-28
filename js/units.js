@@ -80,8 +80,6 @@ export const CLASS_DATA = {
     stat: "str",
     base: [18, 6, 6, 7, 6, 1, 5, 8],
     growth: [80, 55, 55, 45, 50, 35, 25],
-    caps: { hp: 60, str: 27, skl: 26, spd: 24,
-      lck: 30, def: 23, res: 23, move: 15, con: 25 },
     ranks: { lance: "D" },
     promotionGains: {
       GreatLord: { hp: 4, str: 2, skl: 3, spd: 2,

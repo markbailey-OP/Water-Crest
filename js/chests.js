@@ -26,7 +26,7 @@ export const CHEST_GOLD = [
 
 const PHYSICAL_TYPES = ["Sword", "Lance", "Axe", "Bow"];
 const MAGIC_TYPES = ["Anima", "Light", "Dark", "Staff"];
-const MONSTER_MAGIC_TYPES = ["Dark", "Staff"];
+const MONSTER_MAGIC_TYPES = ["Anima", "Dark", "Staff"];
 
 // ==========================================
 // STATE (lives on the tile, so saves carry it)
