@@ -2137,3 +2137,60 @@ body {
 
 :root[data-theme="dark"] #statsScreen { background: #000 !important; color: #fff !important; }
 :root[data-theme="dark"] #statsScreen .ss-group th { background: #151515; }
+
+/* ==========================================
+   UNIT DETAILS: STAT BARS AND TOOLTIPS
+========================================== */
+
+#unitDetailsPanel .ud-side p { margin: 4px 0; }
+#unitDetailsPanel .ud-tip { white-space: pre-wrap; }
+
+#unitDetailsPanel .ud-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 14px;
+}
+
+#unitDetailsPanel .ud-stat {
+  position: relative;
+  height: 22px;
+}
+
+#unitDetailsPanel .ud-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-main, #888);
+  background: var(--surface-raised, #e9e2d1);
+}
+
+#unitDetailsPanel .ud-bar-fill {
+  height: 100%;
+  background: var(--accent, #667d61);
+  opacity: .55;
+}
+
+:root[data-theme="dark"] #unitDetailsPanel .ud-bar-fill { opacity: 1; }
+
+#unitDetailsPanel .ud-stat-text {
+  position: relative;
+  padding: 0 6px;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+#unitDetailsPanel .ud-stat-text .level-new,
+#unitDetailsPanel .ud-stat-text .stat-capped {
+  text-shadow: 0 0 2px #000;
+}
+
+#unitDetailsPanel .ud-status { padding: 3px 6px; }
+
+/* Selected stat keeps its bar colors; the outline marks it. */
+#unitDetailsPanel .ud-stat.ud-tip-selected {
+  background: none;
+  color: inherit;
+}
