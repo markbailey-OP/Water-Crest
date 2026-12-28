@@ -131,6 +131,7 @@ async function useItem(unit, item) {
   const lock = pushInputContext(NO_INPUT);
 
   unitMenuElement().style.display = "none";
+  hideItemPreview();
 
   try {
     await useItemEffect(unit, item);
@@ -147,6 +148,7 @@ function useBrace(unit, item) {
   const menu = unitMenuElement();
 
   menu.style.display = "none";
+  hideItemPreview();
 
   beginBracePlacement(unit, className, placed => {
     if (!placed) {

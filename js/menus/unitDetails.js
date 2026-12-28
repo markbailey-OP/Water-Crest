@@ -3,7 +3,8 @@ import { pushInputContext, popInputContext } from "../input.js";
 import { escapeHtml, levelLabel, statMarkup } from "../utils.js";
 import { isUnitHidden } from "../fog.js";
 import { getStatusList } from "../status.js";
-import { getEquippedStatBonus, getCombatStats } from "../combat.js";
+import { getEquippedStatBonus, getCombatStats, isWeapon } from "../combat.js";
+import { getItemRange, getStaffRange } from "./targeting.js";
 import { MAX_LEVEL } from "../exp.js";
 import { getOrderedUnits } from "./unitsList.js";
 import { isBallista } from "../inventory.js";
@@ -33,43 +34,46 @@ function boostMarkup(unit, key) {
     : "";
 }
 
+// A stat with this cap gets a full-width bar. Lower caps get shorter bars.
+const BAR_FULL_CAP = 30;
+
 function statsPage(unit) {
   const magic = unit.mag !== undefined && unit.mag !== null;
   const mainName = magic ? "Mag" : "Str";
   const mainKey = magic ? "mag" : "str";
 
   const statuses = getStatusList(unit).map(s => s.label).join(", ") || "None";
-  const levelClass = unit.lvl >= MAX_LEVEL ? "stat-capped" : "";
 
-  const cell = (label, key, boost = true) => `
-    <div data-tip="${escapeHtml(label)}">
-      <strong>${label}:</strong>
-      ${statMarkup(unit, key, unit[key])}
-      ${boost ? boostMarkup(unit, key) : ""}
-    </div>`;
+  const row = (label, key, boost = true) => {
+    const value = unit[key] ?? 0;
+    const cap = unit.maxStats?.[key] ?? BAR_FULL_CAP;
+    const width = Math.min(100, cap / BAR_FULL_CAP * 100);
+    const fill = cap > 0 ? Math.max(0, Math.min(100, value / cap * 100)) : 0;
+
+    return `
+      <div class="ud-stat" data-tip="${label}">
+        <div class="ud-bar" style="width:${width}%">
+          <div class="ud-bar-fill" style="width:${fill}%"></div>
+        </div>
+        <div class="ud-stat-text">
+          <strong>${label}:</strong>
+          ${statMarkup(unit, key, unit[key])}
+          ${boost ? boostMarkup(unit, key) : ""}
+        </div>
+      </div>`;
+  };
 
   return `
-    <div class="unit-stat-grid">
-      <div data-tip="Level">
-        <strong>Lvl:</strong>
-        <span class="${levelClass}">${escapeHtml(levelLabel(unit))}</span>
-      </div>
-      <div data-tip="Exp">
-        <strong>Exp:</strong> ${escapeHtml(unit.exp ?? 0)}/100
-      </div>
-      <div data-tip="HP">
-        <strong>HP:</strong>
-        ${escapeHtml(unit.hp)}/${statMarkup(unit, "maxHp", unit.maxHp)}
-      </div>
-      ${cell(mainName, mainKey)}
-      ${cell("Skill", "skl")}
-      ${cell("Speed", "spd")}
-      ${cell("Luck", "lck")}
-      ${cell("Defense", "def")}
-      ${cell("Resistance", "res")}
-      ${cell("Movement", "move", false)}
-      ${cell("Con", "con", false)}
-      <div class="stat-status" data-tip="Status">
+    <div class="ud-stats">
+      ${row(mainName, mainKey)}
+      ${row("Skill", "skl")}
+      ${row("Speed", "spd")}
+      ${row("Luck", "lck")}
+      ${row("Defense", "def")}
+      ${row("Resistance", "res")}
+      ${row("Movement", "move", false)}
+      ${row("Con", "con", false)}
+      <div class="ud-status" data-tip="Status">
         <strong>Status:</strong> ${escapeHtml(statuses)}
       </div>
     </div>`;
@@ -115,6 +119,38 @@ function itemList(unit) {
 
 const usesLabel = item =>
   Number.isFinite(item.uses) ? `${item.uses}/${item.maxUses ?? item.uses}` : "∞";
+  
+  function rangeLabel(unit, item) {
+  if (item.range === "All") return "All";
+
+  const range = item.type === "Staff"
+    ? getStaffRange(unit, item)
+    : getItemRange(item);
+
+  if (!range) return "—";
+
+  return range.min === range.max ? `${range.min}` : `${range.min}-${range.max}`;
+}
+
+// The multi-line tooltip for one item.
+function itemTip(unit, item) {
+  const lines = [`${item.name} (${item.type})`];
+
+  if (isWeapon(item)) {
+    lines.push(
+      `Rank ${item.rank ?? "—"}   Range ${rangeLabel(unit, item)}   Wt ${item.wt ?? 0}`,
+      `Mt ${item.might ?? 0}   Hit ${item.hit ?? 0}   Crit ${item.crit ?? 0}`
+    );
+  } else if (item.type === "Staff") {
+    lines.push(`Rank ${item.rank ?? "—"}   Range ${rangeLabel(unit, item)}`);
+  }
+
+  lines.push(`Uses ${usesLabel(item)}`);
+
+  if (item.effect && item.effect !== "NONE") lines.push(item.effect);
+
+  return lines.join("\n");
+}
 
 function itemsPage(unit) {
   const items = itemList(unit);
@@ -127,7 +163,7 @@ function itemsPage(unit) {
         const equipped = item.equipped || unit.equippedWeapon === item;
 
         return `
-          <div class="ud-item" data-tip="${escapeHtml(item.effect ?? item.name)}">
+          <div class="ud-item" data-tip="${escapeHtml(itemTip(unit, item))}">
             <span class="${equipped ? "inventory-item-name equipped" : ""}">
               ${escapeHtml(item.name)}${equipped ? " [E]" : ""}
             </span>
@@ -207,8 +243,9 @@ function render() {
     <div class="ud-side">
       <h3 class="ud-name" style="color:${color}">${escapeHtml(unit.name)}</h3>
       <p>${escapeHtml(unit.className ?? "")}</p>
-      <p>Lv ${escapeHtml(levelLabel(unit))}</p>
+      <p>Lv <span class="${unit.lvl >= MAX_LEVEL ? "stat-capped" : ""}">${escapeHtml(levelLabel(unit))}</span></p>
       <p>HP ${escapeHtml(unit.hp)}/${escapeHtml(unit.maxHp)}</p>
+      <p>Exp ${escapeHtml(unit.exp ?? 0)}/100</p>
       <p class="ud-team">${escapeHtml(TEAM_NAMES[unit.team] ?? "")}</p>
       <p>Kills ${record.kills}</p>
       <p>Deaths ${record.deaths}</p>
