@@ -116,7 +116,7 @@ const CLASS_SPRITES = {
   Necromancer: ["Necromancer"],
 
   Phantom: ["Phantom"],
-  Manakete: ["Manakete (Morva)"],
+  Manakete: ["Manakete (Myrrh)"],
 
   Revenant: ["Revenant"],
   Entombed: ["Entombed"],
