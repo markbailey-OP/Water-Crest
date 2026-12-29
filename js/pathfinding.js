@@ -25,20 +25,22 @@ const AFTER_RIVER = new SnagBridge();
 
 const validCost = cost => cost > 0 && Number.isFinite(cost);
 
-function touchesSnag(x, y) {
-  return DIRECTIONS.some(
-    dir => gameGrid[y + dir.y]?.[x + dir.x]?.name === "Snag"
-  );
-}
+// A river tile that becomes a bridge if the snag beside it is destroyed.
+const isSnagRiver = (x, y) =>
+  gameGrid[y]?.[x]?.name === "River" &&
+  DIRECTIONS.some(dir => gameGrid[y + dir.y]?.[x + dir.x]?.name === "Snag");
 
-// Cost to enter (x, y), or null. With `breakable`, weak walls, snags and
-// rivers beside a snag count as passable at their post-destruction cost
-// plus BREAK_COST.
-export function getEnterCost(x, y, unit, breakable = false) {
+// Cost to enter (x, y), or null. With `breakable`, weak walls and snags
+// count as passable at their post-destruction cost plus BREAK_COST. A river
+// counts as a bridge only when entered from the snag (`from`) beside it.
+// A tile costing more than the unit's whole movement is impassable.
+export function getEnterCost(x, y, unit, breakable = false, from = null) {
   const tile = gameGrid[y]?.[x];
 
   if (!tile) return null;
-  
+
+  const fits = cost => validCost(cost) && cost <= unit.move;
+
   // Doors are open to their owners. CPU route planning lets a unit with a
   // key or a pick count someone else's door as one it can open.
   if (isDoor(tile) && tile.owner !== unit.team) {
@@ -48,20 +50,22 @@ export function getEnterCost(x, y, unit, breakable = false) {
   }
 
   const normal = tile.traversable ? getMovementCost(tile, unit.terrFactor) : 0;
-  let best = validCost(normal) ? normal : Infinity;
+  let best = fits(normal) ? normal : Infinity;
 
   if (breakable) {
+    const fromSnag =
+      from !== null && gameGrid[from.y]?.[from.x]?.name === "Snag";
+
     const after =
       tile.name === "WeakWall" ? AFTER_WALL :
       tile.name === "Snag" ? AFTER_SNAG :
-      tile.name === "River" && touchesSnag(x, y) ? AFTER_RIVER :
+      tile.name === "River" && fromSnag ? AFTER_RIVER :
       null;
 
     if (after) {
-      best = Math.min(
-        best,
-        getMovementCost(after, unit.terrFactor) + BREAK_COST
-      );
+      const cost = getMovementCost(after, unit.terrFactor);
+
+      if (fits(cost)) best = Math.min(best, cost + BREAK_COST);
     }
   }
 
@@ -381,7 +385,7 @@ function canEnter(tile, unit) {
 
 // Movement cost from every tile to (targetX, targetY) for this unit's
 // terrain type. Units are ignored. Tiles that can't reach it are missing.
-export function getDistanceMap(unit, targetX, targetY, breakable = false) {
+export function getDistanceMap(unit, targetX, targetY, breakable = false, extraCost = null) {
   const dist = new Map();
 
   if (
@@ -404,21 +408,31 @@ export function getDistanceMap(unit, targetX, targetY, breakable = false) {
     if (settled.has(currentKey)) continue;
     settled.add(currentKey);
 
-    // Stepping from a neighbor onto this tile costs this tile's price.
-    const enterCost = getEnterCost(current.x, current.y, unit, breakable);
-
     for (const dir of DIRECTIONS) {
       const nx = current.x + dir.x;
       const ny = current.y + dir.y;
 
       if (!isInsideMap(nx, ny)) continue;
-      if (getEnterCost(nx, ny, unit, breakable) === null) continue;
+      if (
+        getEnterCost(nx, ny, unit, breakable) === null &&
+        !(breakable && isSnagRiver(nx, ny))
+      ) {
+        continue;
+      }
 
       const neighborKey = key(nx, ny);
 
       if (settled.has(neighborKey)) continue;
 
-      const total = current.f + enterCost;
+      // Stepping from this neighbor onto the current tile.
+      const enterCost = getEnterCost(
+        current.x, current.y, unit, breakable, { x: nx, y: ny }
+      );
+
+      if (enterCost === null) continue;
+
+      const total = current.f + enterCost +
+        (extraCost?.(current.x, current.y) ?? 0);
 
       if (!dist.has(neighborKey) || total < dist.get(neighborKey)) {
         dist.set(neighborKey, total);

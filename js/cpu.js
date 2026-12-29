@@ -13,7 +13,8 @@ import {
   getHealTargets,
   getHealAmount,
   getAttackTiles,
-  getItemRange
+  getItemRange,
+  getWeaponsInRange
 } from "./menus/targeting.js";
 import {
   canUseHealingItem,
@@ -54,7 +55,8 @@ import {
   getReachableTiles,
   getDistanceMap,
   findPath,
-  getEnterCost
+  getEnterCost,
+  getMovementCost
 } from "./pathfinding.js";
 import { 
   addItem, 
@@ -113,6 +115,12 @@ import {
   claimShop,
   runCpuShopping
 } from "./cpuShop.js";
+import {
+  createGoalContext, ensureGoal, assignGoals, assignStyles,
+  assignDefenders, getRoute, markActive, trackProgress
+} from "./cpuGoals.js";
+import { runFocusFire } from "./cpuFocus.js";
+import { createBoard, attackScore, refineMove } from "./cpuTiles.js";
 
 // Every pause in this file follows the CPU step speed.
 const sleep = async ms => {
@@ -123,10 +131,6 @@ const sleep = async ms => {
 // Default mode for every unit on a CPU side. A unit's own `ai` overrides it.
 // Remove a side from this table to control it by hand.
 export const CPU_SIDES = { 2: "attack", 3: "attack" };
-
-// Attack units head for neutral forts and enemy thrones. Turn this on to
-// have them also go for forts owned by other teams.
-const CAPTURE_ENEMY_FORTS = true;
 
 const STEP_PAUSE = 250;
 
@@ -173,12 +177,6 @@ const DESIRED_ESCORTS = 0;    // the first units become escorts
 const ESCORT_SHARE = 0.0;     // chance a later unit becomes one
 const LORD_HOLD_BELOW = 0.25;  // wounded lord waits for a healer
 
-// ------------------------------------------
-// Routes (bridges are waypoints)
-// ------------------------------------------
-const ROUTE_DETOUR = 3;       // a bridge may cost up to this x the direct path
-const BRIDGE_MERGE = 2;       // bridges this close count as one crossing
-
 const NO_DANGER = new Set();
 
 // ------------------------------------------
@@ -189,7 +187,6 @@ const OPEN_PATH_MAX = 20;      // an enemy route longer than this isn't "open"
 const GUARD_RESPONSE = 20;     // units this far (path) from the fight respond
 const MAX_BLOCKERS = 2;        // units that hold an enemy's path at once
 const RECALL_MIN_DISTANCE = 4; // a strong unit nearer than this isn't recalled
-const SKIP_TURNS = 3;          // a goal that led nowhere is ignored this long
 
 export function isCpuSide(team) {
   return Object.hasOwn(CPU_SIDES, team);
@@ -270,19 +267,6 @@ function isSpawnTile(unit, x, y) {
 
 return tile.name === "Fort" || tile.name === "Cave" ||
   (tile.name === "Throne" && !isLord(unit));
-}
-
-function getBridges() {
-  const bridges = [];
-
-  forEachTile((tile, x, y) => {
-    if (tile.name !== "Bridge" && tile.name !== "SnagBridge") return;
-    if (bridges.some(bridge => manhattan(bridge, { x, y }) <= BRIDGE_MERGE)) return;
-
-    bridges.push({ x, y });
-  });
-
-  return bridges;
 }
 
 // ==========================================
@@ -485,7 +469,7 @@ function threatensLord(lordPos, target) {
 // Best (tile, target, weapon) among the given origin tiles, or null.
 // Only units are targeted. Walls and snags are ignored. A fight must pass
 // isWorthwhile, and tiles inside a guard's danger zone are never used.
-function findBestAttack(unit, origins, danger, lordPos) {
+function findBestAttack(unit, origins, danger, lordPos, board) {
   const minTrade = minTradeFor(unit);
   let best = null;
 
@@ -521,6 +505,7 @@ function findBestAttack(unit, origins, danger, lordPos) {
         if (isLord(target.unit)) score *= ENEMY_LORD_BONUS;
         if (onSpawn && !isLord(unit)) score *= SPAWN_TILE_PENALTY;
 
+        score = attackScore(board, unit, origin, preview, score);
         const cost = origin.cost ?? 0;
 
         if (
@@ -538,6 +523,7 @@ function findBestAttack(unit, origins, danger, lordPos) {
 }
 
 async function executeAttack(unit, from, best) {
+  markActive(unit);
   moveUnit(unit, from, best.origin);
   focus(best.origin);
   await sleep(0);
@@ -570,7 +556,7 @@ const distanceCache = new Map();
 
 function getCachedMap(unit, objective) {
   const cacheKey =
-    `${unit.terrFactor}|${unit.team}|${canOpenDoors(unit) ? 1 : 0}|` +
+    `${unit.terrFactor}|${unit.move}|${unit.team}|${canOpenDoors(unit) ? 1 : 0}|` +
     `${objective.x},${objective.y}`;
 
   if (!distanceCache.has(cacheKey)) {
@@ -581,49 +567,6 @@ function getCachedMap(unit, objective) {
   }
 
   return distanceCache.get(cacheKey);
-}
-
-function isCorner(x, y) {
-  const lastY = gameGrid.length - 1;
-  const lastX = (gameGrid[y]?.length ?? 1) - 1;
-
-  return (x === 0 || x === lastX) && (y === 0 || y === lastY);
-}
-
-// What this unit may walk toward. Tiles in a danger zone are dropped, so
-// a unit never heads for a guard it cannot beat. Lords only want thrones.
-function getObjectives(unit, danger) {
-  const team = unit.team;
-  const lordUnit = isLord(unit);
-  const objectives = [];
-
-  forEachTile((tile, x, y) => {
-    if (danger.has(keyOf(x, y))) return;
-
-    if (tile.name === "Throne" && tile.owner != null && tile.owner !== team) {
-      objectives.push({ x, y });
-      return;
-    }
-
-	// attack units walk to enemy caves. Put this before the
-	if (
-	  tile.name === "Cave" && tile.owner != null &&
-	  tile.owner !== team && !lordUnit
-	) {
-	  objectives.push({ x, y });
-	  return;
-	}
-
-    if (lordUnit || tile.name !== "Fort") return;
-
-    const neutral = tile.owner == null;
-    const rivalCorner = tile.owner !== team && isCorner(x, y);
-    const rivalFort = tile.owner !== team && CAPTURE_ENEMY_FORTS;
-
-    if (neutral || rivalCorner || rivalFort) objectives.push({ x, y });
-  });
-
-  return objectives;
 }
 
 // Fallback when no objective is reachable: walk toward enemy units
@@ -645,13 +588,14 @@ function getEnemyPositions(team, danger) {
 //   rules.allowed(tile): tiles it may end on
 //   rules.leave: it must step off its spawn tile (stay only as a last resort)
 function chooseAdvance(unit, position, moves, targets, rules = {}) {
-  const { allowed = null, leave = false } = rules;
+    const { allowed = null, leave = false, route = null } = rules;
+  const penalty = route?.penalty ?? (() => 0);
 
   let bestMap = null;
   let startDistance = Infinity;
 
   for (const target of targets) {
-    const map = getCachedMap(unit, target);
+    const map = route?.map ?? getCachedMap(unit, target);
     const d = map.get(keyOf(position.x, position.y));
 
     if (d !== undefined && d < startDistance) {
@@ -662,7 +606,10 @@ function chooseAdvance(unit, position, moves, targets, rules = {}) {
 
   if (!bestMap) return null;
 
-  const stay = { x: position.x, y: position.y, dist: startDistance, cost: 0 };
+  const stay = {
+    x: position.x, y: position.y, cost: 0,
+    dist: startDistance + penalty(position.x, position.y)
+  };
 
   // When leaving, staying only wins if nothing else is possible.
   let best = leave ? null : stay;
@@ -671,20 +618,18 @@ function chooseAdvance(unit, position, moves, targets, rules = {}) {
     if (allowed && !allowed(tile)) continue;
     if (leave && isSpawnTile(unit, tile.x, tile.y)) continue;
 
-    const d = bestMap.get(keyOf(tile.x, tile.y));
+    let d = bestMap.get(keyOf(tile.x, tile.y));
 
     if (d === undefined) continue;
 
-    if (
-      !best ||
-      d < best.dist ||
-      (d === best.dist && tile.cost < best.cost)
-    ) {
+    d += penalty(tile.x, tile.y);
+
+    if (!best || d < best.dist || (d === best.dist && tile.cost < best.cost)) {
       best = { x: tile.x, y: tile.y, dist: d, cost: tile.cost };
     }
   }
 
-  return best ?? stay;
+    return { ...(best ?? stay), map: bestMap, penalty };
 }
 
 // The cheapest safe tile that is not a spawn tile.
@@ -744,125 +689,8 @@ function ensurePlan(unit, ctx) {
   return unit.plan;
 }
 
-// Is going via `waypoint` a sensible way to reach `goal`? It has to be
-// reachable, get closer to the goal, and not be an absurd detour.
-function routeEligible(unit, position, waypoint, goal) {
-  const toWaypoint = getCachedMap(unit, waypoint).get(keyOf(position.x, position.y));
-  const goalMap = getCachedMap(unit, goal);
-  const fromWaypoint = goalMap.get(keyOf(waypoint.x, waypoint.y));
-  const direct = goalMap.get(keyOf(position.x, position.y));
-
-  if (
-    toWaypoint === undefined ||
-    fromWaypoint === undefined ||
-    direct === undefined
-  ) {
-    return false;
-  }
-
-  if (fromWaypoint >= direct) return false;
-
-  return toWaypoint + fromWaypoint <= direct * ROUTE_DETOUR;
-}
-
-// Picks one eligible bridge at random, or null to go straight.
-function pickRoute(unit, position, goal) {
-  const options = getBridges().filter(bridge =>
-    routeEligible(unit, position, bridge, goal)
-  );
-
-  if (options.length === 0) return null;
-
-  return options[Math.floor(Math.random() * options.length)];
-}
-
-function pickGoal(unit, position, objectives) {
-  const skip = unit.plan?.skip;
-  let best = null;
-  let bestDistance = Infinity;
-
-  for (const objective of objectives) {
-    if (skip?.[keyOf(objective.x, objective.y)] > 0) continue;
-
-    const d = getCachedMap(unit, objective).get(keyOf(position.x, position.y));
-
-    if (d !== undefined && d < bestDistance) {
-      bestDistance = d;
-      best = { x: objective.x, y: objective.y };
-    }
-  }
-
-  return best;
-}
-
-// A turn that went nowhere: forget the goal (and ignore it for a while).
-function dropGoal(unit) {
-  const plan = unit.plan;
-
-  if (!plan) return;
-
-  if (plan.goal) {
-    plan.skip ??= {};
-    plan.skip[keyOf(plan.goal.x, plan.goal.y)] = SKIP_TURNS;
-  }
-
-  plan.goal = null;
-  plan.route = undefined;
-  plan.routeDone = false;
-}
-
-function decaySkips(plan) {
-  for (const key of Object.keys(plan.skip ?? {})) {
-    if (--plan.skip[key] <= 0) delete plan.skip[key];
-  }
-}
-
-// Keeps the unit's goal and route, only choosing new ones when it has
-// none or the goal stopped being valid. Returns the tile to walk to now
-// (the bridge first, then the goal), or null if there is no goal.
-function refreshPlan(unit, position, objectives) {
-  const plan = unit.plan;
-  const goal = plan.goal;
-  const valid = goal && objectives.some(o => o.x === goal.x && o.y === goal.y);
-
-  if (!valid) {
-    plan.goal = pickGoal(unit, position, objectives);
-
-    // A route still on its way and still sensible is kept, so a new goal
-    // doesn't make the unit turn around.
-    const keep =
-      plan.goal &&
-      plan.route &&
-      !plan.routeDone &&
-      routeEligible(unit, position, plan.route, plan.goal);
-
-    if (!keep) {
-      plan.route = undefined;
-      plan.routeDone = false;
-    }
-  }
-
-  if (!plan.goal) return null;
-
-  if (plan.route === undefined) {
-    plan.route = pickRoute(unit, position, plan.goal);
-  }
-
-  if (plan.route && !plan.routeDone && manhattan(position, plan.route) <= 1) {
-    plan.routeDone = true;
-  }
-
-  return plan.route && !plan.routeDone ? plan.route : plan.goal;
-}
-
 // Where a unit with a plan is heading right now, or null.
-function getHeading(unit) {
-  const plan = unit?.plan;
-
-  if (!plan?.goal) return null;
-
-  return plan.route && !plan.routeDone ? plan.route : plan.goal;
-}
+const getHeading = unit => unit?.plan?.goal ?? null;
 
 // ==========================================
 // LORD ESCORT
@@ -949,6 +777,7 @@ function findBestSteal(unit, origins, danger) {
 }
 
 async function executeSteal(unit, from, best) {
+  markActive(unit);
   moveUnit(unit, from, best.origin);
   focus(best.origin);
   await sleep(0);
@@ -1034,6 +863,7 @@ function findBestHeal(unit, origins, danger) {
 }
 
 async function executeHeal(unit, from, best) {
+  markActive(unit);
   moveUnit(unit, from, best.origin);
   focus(best.origin);
   await sleep(0);
@@ -1306,48 +1136,6 @@ function isArmed(unit) {
   );
 }
 
-const isHomeTile = (tile, team) =>
-  tile?.owner === team &&
-  (tile.name === "Fort" || tile.name === "Cave" || tile.name === "Throne");
-
-function getStrongholdSpots(team) {
-  const spots = [];
-
-  forEachTile((tile, x, y) => {
-    if (isHomeTile(tile, team)) spots.push({ x, y });
-  });
-
-  return spots;
-}
-
-// Walks to the nearest stronghold it owns, then leaves the map (its fort
-// slot reopens). With nowhere to go it leaves at once.
-async function retreatUnit(unit, position, moves, danger) {
-  let spot = position;
-
-  if (!isHomeTile(gameGrid[spot.y][spot.x], unit.team)) {
-    const safe = tile => !danger.has(keyOf(tile.x, tile.y));
-    const step = chooseAdvance(
-      unit, position, moves,
-      getStrongholdSpots(unit.team).filter(safe),
-      { allowed: safe }
-    );
-
-    if (step && (step.x !== position.x || step.y !== position.y)) {
-      moveUnit(unit, position, step);
-      focus(step);
-      await sleep(STEP_PAUSE);
-
-      spot = step;
-
-      // Still on its way: finish next turn.
-      if (!isHomeTile(gameGrid[spot.y][spot.x], unit.team)) return;
-    }
-  }
-
-  removeUnitFromMap(unit);
-}
-
 // ==========================================
 // FORT DEFENCE
 // ==========================================
@@ -1458,6 +1246,7 @@ function recallForFort(team, threat) {
     const u = t.unit;
 
     if (
+      !isImmobile(u) &&
       u && u.team === team &&
       u.home?.x === x && u.home?.y === y &&
       Number.isInteger(u.slot)
@@ -1493,32 +1282,6 @@ function recallForFort(team, threat) {
   removeUnitFromMap(victim.unit);
 
   return true;
-}
-
-// Enemies near a threatened fort that this unit is close enough to answer.
-function getGuardObjectives(unit, position, ctx, danger) {
-  if (isLord(unit) || !ctx.threats?.length) return [];
-
-  const seen = new Set();
-  const list = [];
-
-  for (const threat of ctx.threats) {
-    for (const enemy of threat.enemies) {
-      const key = keyOf(enemy.x, enemy.y);
-
-      if (seen.has(key) || danger.has(key)) continue;
-
-      seen.add(key);
-
-      const d = getCachedMap(unit, enemy).get(keyOf(position.x, position.y));
-
-      if (d !== undefined && d <= GUARD_RESPONSE) {
-        list.push({ x: enemy.x, y: enemy.y });
-      }
-    }
-  }
-
-  return list;
 }
 
 // Stand on (or walk toward) the road an enemy would take to a fort whose
@@ -1590,8 +1353,17 @@ function getTurnOrigins(unit, position) {
   return { moves, origins: [here, ...moves] };
 }
 
+// Path distance to where the unit is heading, used for move order.
+function distanceToGoal(unit, ctx) {
+  const target = ctx.defenders.get(unit)?.fort ?? unit.plan?.goal;
+  const position = getUnitPosition(unit);
+
+  if (!target || !position) return Infinity;
+
+  return getCachedMap(unit, target).get(keyOf(position.x, position.y)) ?? Infinity;
+}
+
 // 0 = healer with someone to heal right now (goes first)
-// 1 = the lord, so escorts react to where he ends up
 // 2 = units standing on their own fort or throne, so those tiles clear
 // 3 = everyone else
 // 4 = healer with nothing to heal yet (goes last, so it can patch up
@@ -1607,8 +1379,6 @@ function getTurnPriority(unit) {
     return findBestHeal(unit, origins, NO_DANGER) ? 0 : 4;
   }
 
-  if (isLord(unit)) return 1;
-
   if (
     position &&
     getAi(unit) === "attack" &&
@@ -1621,7 +1391,7 @@ function getTurnPriority(unit) {
 }
 
 // Picks where to walk this turn. Returns a tile, or null for "no idea".
-function chooseMove(unit, position, moves, objectives, ctx, danger, leave, lordPos) {
+function chooseMove(unit, position, moves, ctx, danger, leave, lordPos) {
   const safe = tile => !danger.has(keyOf(tile.x, tile.y));
   const rules = { allowed: safe, leave };
   const plan = ensurePlan(unit, ctx);
@@ -1642,11 +1412,22 @@ function chooseMove(unit, position, moves, objectives, ctx, danger, leave, lordP
   }
   
   // A fort with every slot alive and an open road to it: hold that road.
-  if (
-    !isLord(unit) && !isHealer(unit) && !canStealNow(unit) &&
-    (ctx.threats ?? []).some(threat => threat.blocking)
-  ) {
-    attempts.push(() => findBlockStep(unit, position, moves, ctx, danger));
+  const threat = ctx.defenders.get(unit);
+
+  if (threat) {
+    if (threat.blocking) {
+      attempts.push(() => findBlockStep(
+        unit, position, moves, { ...ctx, threats: [threat] }, danger
+      ));
+    }
+
+    attempts.push(() => chooseAdvance(
+      unit, position, moves,
+      threat.enemies.filter(e =>
+        gameGrid[e.y][e.x].unit === e.unit && !danger.has(keyOf(e.x, e.y))
+      ),
+      rules
+    ));
   }
 
   if (plan.role === "escort" && lordPos) {
@@ -1666,9 +1447,9 @@ function chooseMove(unit, position, moves, objectives, ctx, danger, leave, lordP
     });
   } else {
     attempts.push(() => {
-      const target = refreshPlan(unit, position, objectives);
+      const goal = ensureGoal(unit, position, ctx, danger);
 
-      if (!target) return null;
+      if (!goal) return null;
 
       // The lord waits for company (or a healer) before going out.
       if (isLord(unit) && !lordMayAdvance(unit, position)) {
@@ -1677,7 +1458,9 @@ function chooseMove(unit, position, moves, objectives, ctx, danger, leave, lordP
         return step ?? { x: position.x, y: position.y, cost: 0 };
       }
 
-      return chooseAdvance(unit, position, moves, [target], rules);
+      return chooseAdvance(unit, position, moves, [goal], {
+        ...rules, route: getRoute(unit, ctx, goal)
+      });
     });
   }
 
@@ -1712,15 +1495,12 @@ function pickTerrainWeapon(unit, weapons) {
   )[0];
 }
 
-// A locked door beside `spot` that the shortest route to the goal runs through.
+// A locked door beside `spot` on the route the unit is actually following.
 function findRouteDoor(unit, spot) {
-  if (!canOpenDoors(unit)) return null;
+  const { map, penalty } = spot;
 
-  const goal = getHeading(unit);
+  if (!map || !canOpenDoors(unit)) return null;
 
-  if (!goal) return null;
-
-  const map = getCachedMap(unit, goal);
   const here = map.get(keyOf(spot.x, spot.y));
 
   if (here === undefined) return null;
@@ -1729,10 +1509,25 @@ function findRouteDoor(unit, spot) {
     const there = map.get(keyOf(door.x, door.y));
     const cost = getEnterCost(door.x, door.y, unit, true);
 
-    if (there !== undefined && cost !== null && here === there + cost) return door;
+    if (
+      there !== undefined && cost !== null &&
+      here === there + cost + penalty(door.x, door.y)
+    ) {
+      return door;
+    }
   }
 
   return null;
+}
+
+// A door just opened: cached routes are stale and better ones may exist.
+function onDoorOpened(team, ctx) {
+  distanceCache.clear();
+  ctx.flankMaps.clear();
+
+  for (const unit of getTeamUnits(team)) {
+    if (unit.plan) unit.plan.recheck = true;
+  }
 }
 
 // The cheapest safe chest tile in reach that this unit can open.
@@ -1750,6 +1545,7 @@ function findChestOrigin(unit, origins, danger) {
 }
 
 async function executeChest(unit, from, spot) {
+  markActive(unit);
   moveUnit(unit, from, spot);
   focus(spot);
   await sleep(STEP_PAUSE);
@@ -1759,47 +1555,86 @@ async function executeChest(unit, from, spot) {
   if (result) await grantChestItems(unit, result.items);
 }
 
-function findTerrainBreak(unit, spot) {
-  const goal = getHeading(unit);
+const DIG_LOOKAHEAD = 12;   // tiles along the route to look for an obstacle
+const STEPS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
-  if (!goal) return null;
+const blocksUnit = (tile, unit) =>
+  tile.name === "WeakWall" ||
+  (tile.name === "Snag" && !(getMovementCost(tile, unit.terrFactor) > 0));
 
-  const map = getCachedMap(unit, goal);
-  const here = map.get(keyOf(spot.x, spot.y));
+// The first wall or snag on the unit's route from `from`.
+function findObstacle(unit, from, map, penalty) {
+  const blocked = p => blocksUnit(gameGrid[p.y][p.x], unit);
+  let here = from;
 
-  if (here === undefined) return null;
+  for (let i = 0; i < DIG_LOOKAHEAD; i++) {
+    const value = map.get(keyOf(here.x, here.y));
 
-  for (const target of findAttackTargets(unit, spot.x, spot.y)) {
-    if (target.type !== "terrain") continue;
-    if (manhattan(spot, target) !== 1) continue;
+    if (!value) return null;
 
-    const there = map.get(keyOf(target.x, target.y));
-    const cost = getEnterCost(target.x, target.y, unit, true);
+    const next = STEPS
+      .map(([dx, dy]) => ({ x: here.x + dx, y: here.y + dy }))
+      .filter(n => {
+        const d = map.get(keyOf(n.x, n.y));
+        const cost = getEnterCost(n.x, n.y, unit, true, here);
 
-    if (there === undefined || cost === null) continue;
+        return d !== undefined && cost !== null &&
+          value === d + cost + penalty(n.x, n.y);
+      })
+      .sort((a, b) => blocked(a) - blocked(b))[0];
 
-    // Only when the shortest route to the goal runs through this tile.
-    if (here !== there + cost) continue;
+    if (!next) return null;
+    if (blocked(next)) return next;
 
-    return {
-      origin: spot,
-      target,
-      weapon: pickTerrainWeapon(unit, target.weapons),
-      preview: null
-    };
+    here = next;
   }
 
   return null;
+}
+
+function findTerrainBreak(unit, position, choice, origins, danger, leave) {
+  const goal = getHeading(unit);
+  const map = choice?.map ?? (goal && getCachedMap(unit, goal));
+
+  if (!map) return null;
+
+  const spot = findObstacle(unit, position, map, choice?.penalty ?? (() => 0));
+
+  if (!spot) return null;
+
+  const tile = gameGrid[spot.y][spot.x];
+
+  // A flier on a snag protects it.
+  if (tile.unit?.terrFactor === "flier") return null;
+
+  const left = o => map.get(keyOf(o.x, o.y)) ?? Infinity;
+
+  const origin = origins
+    .filter(o =>
+      !danger.has(keyOf(o.x, o.y)) &&
+      !(leave && isSpawnTile(unit, o.x, o.y)) &&
+      getWeaponsInRange(unit, manhattan(o, spot)).length > 0
+    )
+    .sort((a, b) =>
+      (left(a) > left(b)) - (left(a) < left(b)) || a.cost - b.cost
+    )[0];
+
+  if (!origin) return null;
+
+  const distance = manhattan(origin, spot);
+  const weapons = getWeaponsInRange(unit, distance);
+  const target = {
+    type: "terrain", name: tile.name, tile,
+    x: spot.x, y: spot.y, distance, weapons
+  };
+
+  return { origin, target, weapon: pickTerrainWeapon(unit, weapons), preview: null };
 }
 
 async function takeUnitTurn(unit, ctx) {
   let position = getUnitPosition(unit);
 
   if (!position) return;
-  
-  const start = { x: position.x, y: position.y };
-
-  if (unit.plan?.skip) decaySkips(unit.plan);
 
   focus(position);
   await sleep(STEP_PAUSE);
@@ -1885,7 +1720,7 @@ async function takeUnitTurn(unit, ctx) {
   
   // 2c. Nothing left to fight or heal with: fall back to a stronghold.
   if (!isLord(unit) && !isArmed(unit)) {
-    await retreatUnit(unit, position, moves, danger);
+    removeUnitFromMap(unit);
     return;
   }
 
@@ -1912,9 +1747,33 @@ async function takeUnitTurn(unit, ctx) {
     await executeChest(unit, position, chestSpot);
     return;
   }
+  
+  // 3d. Take a fort, throne or cave that is in reach.
+  if (attackMode) {
+    const spots = origins.filter(o =>
+      !danger.has(keyOf(o.x, o.y)) &&
+      (getCapturableTile(unit, o.x, o.y) || getDestroyableCave(unit, o.x, o.y))
+    );
+    const isGoal = o => o.x === unit.plan?.goal?.x && o.y === unit.plan?.goal?.y;
+    const spot = spots.sort((a, b) => isGoal(b) - isGoal(a) || a.cost - b.cost)[0];
+
+    if (spot) {
+      moveUnit(unit, position, spot);
+      focus(spot);
+      await sleep(STEP_PAUSE);
+
+      if (getCapturableTile(unit, spot.x, spot.y)) captureTile(unit);
+      else destroyCave(unit);
+
+      markActive(unit);
+      distanceCache.clear();
+      ctx.flankMaps.clear();
+      return;
+    }
+  }
 
   // 4. Attack the best target available, if the fight is worth it.
-  const best = findBestAttack(unit, origins, danger, lordPos);
+  const best = findBestAttack(unit, origins, danger, lordPos, ctx.board);
 
   if (best) {
     await executeAttack(unit, position, best);
@@ -1958,45 +1817,49 @@ async function takeUnitTurn(unit, ctx) {
 
   // 6. Advance along the plan (escort, lord or raider).
   // Enemies near one of our forts come first.
-  const guard = getGuardObjectives(unit, position, ctx, danger);
-  const objectives = guard.length > 0 ? guard : getObjectives(unit, danger);
-  const choice = chooseMove(
-    unit, position, moves, objectives, ctx, danger, leave, lordPos
+  const choice = refineMove(
+    unit,
+    chooseMove(unit, position, moves, ctx, danger, leave, lordPos),
+    origins,
+    ctx.board,
+    o => !danger.has(keyOf(o.x, o.y)) && !isSpawnTile(unit, o.x, o.y)
   );
 
-  // Dig through a wall or snag on the way. Healers, thieves on the hunt
-  // and a lord still waiting for escorts don't.
+  const spot = choice ?? position;
+
+  // Open a locked door on the way (key or pick).
+  const door = findRouteDoor(unit, spot);
+
+  if (door) {
+    if (spot.x !== position.x || spot.y !== position.y) {
+      moveUnit(unit, position, spot);
+      focus(spot);
+      await sleep(STEP_PAUSE);
+    }
+
+    openDoorBy(unit, spot.x, spot.y, door);
+    markActive(unit);
+    onDoorOpened(unit.team, ctx);
+    return;
+  }
+
+  // Dig through a wall or snag on the way. Defenders, healers, thieves on
+  // the hunt and a lord still waiting for escorts don't.
   const digs =
+    !ctx.defenders.has(unit) &&
     !isHealer(unit) &&
     !canStealNow(unit) &&
     (!isLord(unit) || lordMayAdvance(unit, position));
 
-  if (digs) {
-    const dig = findTerrainBreak(unit, choice ?? position);
-    
-  // Open a locked door on the route (key or pick). A waiting lord doesn't.
-  if (!isLord(unit) || lordMayAdvance(unit, position)) {
-    const spot = choice ?? position;
-    const door = findRouteDoor(unit, spot);
+  const dig = digs
+    ? findTerrainBreak(unit, position, choice, origins, danger, leave)
+    : null;
 
-    if (door) {
-      if (spot.x !== position.x || spot.y !== position.y) {
-        moveUnit(unit, position, spot);
-        focus(spot);
-        await sleep(STEP_PAUSE);
-      }
-
-      openDoorBy(unit, spot.x, spot.y, door);
-      distanceCache.clear();   // the map just changed
-      return;
-    }
-  }
-
-    if (dig) {
-      await executeAttack(unit, position, dig);
-      distanceCache.clear();   // the map just changed
-      return;
-    }
+  if (dig) {
+    await executeAttack(unit, position, dig);
+    distanceCache.clear();   // the map just changed
+    ctx.flankMaps.clear();
+    return;
   }
   
   let current = position;
@@ -2026,12 +1889,12 @@ async function takeUnitTurn(unit, ctx) {
 
   // Went nowhere and did nothing while armed: look for a different goal.
   // (A unit deliberately holding a road, and lords waiting, are excluded.)
-  if (
-    now && !acted && !choice?.hold && !isLord(unit) &&
-    now.x === start.x && now.y === start.y &&
-    isArmed(unit)
+  if (acted) markActive(unit);
+  else if (
+    now && !choice?.hold && !isLord(unit) &&
+    !ctx.defenders.has(unit) && isArmed(unit)
   ) {
-    dropGoal(unit);
+    trackProgress(unit, ctx);
   }
 }
 
@@ -2161,7 +2024,9 @@ function buildContext(team) {
   return {
     lord: units.find(isLord) ?? null,
     escorts: units.filter(unit => unit.plan?.role === "escort").length,
-    threats: assessThreats(team)
+    threats: assessThreats(team),
+    mapTo: getCachedMap,
+    ...createGoalContext(team)
   };
 }
 
@@ -2185,10 +2050,45 @@ export async function runCpuTurn(team) {
     for (const threat of ctx.threats) {
       if (threat.blocking) recallForFort(team, threat);
     }
+    
+    const movers = getTeamUnits(team)
+      .filter(u => getAi(u) === "attack" && !isImmobile(u));
+
+    movers.forEach(u => ensurePlan(u, ctx));
+    assignDefenders(movers.filter(u => !isLord(u) && !isHealer(u)), ctx);
+    assignStyles(movers);
+    assignGoals(movers.filter(u => !ctx.defenders.has(u)), ctx);
+    
+    const attackers = getTeamUnits(team).filter(u =>
+      !u.hasMoved && !isImmobile(u) && !isLord(u) && !isHealer(u)
+    );
+
+    try {
+      await runFocusFire(team, attackers, {
+        getTurnOrigins, getDangerTiles, isSpawnTile,
+        evaluateExchange, executeAttack
+      });
+    } catch (error) {
+      console.error("Focus fire failed:", error);
+    }
+    
+    ctx.board = createBoard(
+      team,
+      getTeamUnits(team).filter(u => !u.hasMoved && !isImmobile(u)),
+      getTurnOrigins,
+      u => isCpuSide(u.team) && getAi(u) === "defend"
+    );
 
     const units = getTeamUnits(team)
-      .map(unit => ({ unit, priority: getTurnPriority(unit) }))
-      .sort((a, b) => a.priority - b.priority)
+      .map(unit => ({
+        unit,
+        priority: getTurnPriority(unit),
+        distance: distanceToGoal(unit, ctx)
+      }))
+      .sort((a, b) =>
+        a.priority - b.priority ||
+        (a.distance > b.distance) - (a.distance < b.distance)
+      )
       .map(entry => entry.unit);
 
     for (const unit of units) {
