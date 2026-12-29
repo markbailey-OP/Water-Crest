@@ -146,6 +146,10 @@ export const FORT_LISTS = [
 export const STARTING_UNITS = [
   // Team 1 (Blue)
   { x: 0, y: 1, unit: "Lord", team: 1 },
+  
+  { x: 0, y: 3, unit: "Trainee", team: 1 },
+  { x: 1, y: 2, unit: "Journeyman", team: 1 },
+  { x: 2, y: 1, unit: "Recruit", team: 1 },
 
   // Team 2 (Red)
   { x: 24, y: 1, unit: "Lord", team: 2 },
