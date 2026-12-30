@@ -11,8 +11,8 @@ export const WIN_RULES = {
 };
 
 export const SHOP_UNITS = {
-  1: new Set(["Trainee", "Recruit", "Journeyman", "Pupil", "Archer", "Cleric", "Troubadour", "Dancer", "Theif", "WyvernRider", "PegasusKnight"]),
-  3: new Set(["Trainee", "Recruit", "Journeyman", "Pupil", "Archer", "Cleric", "Troubadour", "Dancer", "Theif", "WyvernRider", "PegasusKnight"])
+  1: new Set(["Trainee", "Recruit", "Journeyman", "Pupil", "Archer", "Cleric", "Troubadour", "Dancer", "Thief", "WyvernRider", "PegasusKnight"]),
+  3: new Set(["Trainee", "Recruit", "Journeyman", "Pupil", "Archer", "Cleric", "Troubadour", "Dancer", "Thief", "WyvernRider", "PegasusKnight"])
 };
 
 export const MAP_LAYOUT = `
