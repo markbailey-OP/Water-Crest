@@ -71,6 +71,7 @@ import { destroyTerrain } from "../terrainDestruction.js";
 import { recordUnitProgress } from "../strongholds.js";
 import { recordKill, recordDeath } from "../stats.js";
 import { deliverJuna } from "../junaReward.js";
+import { resolveOverflow } from "./discardMenu.js";
 
 
 // Weapons live in inventory, except a crewed ballista, which is on the tile.
@@ -494,17 +495,6 @@ if (defenderDefeated && defender?.team) {
   
   if (attackerLevelResult.levelsGained > 0) rollPromotionShop(attacker);
   if (defenderLevelResult.levelsGained > 0) rollPromotionShop(defender);
-
-  console.log("Combat EXP:", {
-    attacker: {
-      gained: expResults.attackerExp,
-      levelUp: attackerLevelResult
-    },
-    defender: {
-      gained: expResults.defenderExp,
-      levelUp: defenderLevelResult
-    }
-  });
   
     // The killer takes any plunder items from the unit it defeated.
   if (attackerDefeated) plunderItems(defender, attacker);
@@ -533,6 +523,8 @@ if (defenderDefeated && defender?.team) {
       defenderStartingExp
     );
   }
+  await resolveOverflow(attacker);
+  await resolveOverflow(defender);
 }
 
 // ==========================================

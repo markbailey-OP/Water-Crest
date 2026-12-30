@@ -210,13 +210,6 @@ export function openSteal(unit, x, y, done = null) {
     return false;
   }
 
-  if ((unit.inventory?.length ?? 0) >= MAX_INVENTORY) {
-    showToast("Inventory full.");
-    targets = [];
-    done?.(false);
-    return false;
-  }
-
   thief = unit;
   origin = { x, y };
   onClose = done;

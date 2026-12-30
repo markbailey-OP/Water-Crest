@@ -6,7 +6,8 @@ import {
   getGold,
   setGold,
   getUnitPosition,
-  getRosterType
+  getRosterType,
+  getShopList
 } from "../gameState.js";
 import { pushInputContext, popInputContext } from "../input.js";
 import {
@@ -90,6 +91,9 @@ const PROMOTION_ONLY = new Set([
 
 function canBuyUnit(team, className) {
   if (NEVER_BUYABLE.has(className)) return false;
+  const list = getShopList(team);
+
+  if (list) return list.includes(className) || isUnitUnlocked(team, className);
 
   const monster = isMonster({ className });
 

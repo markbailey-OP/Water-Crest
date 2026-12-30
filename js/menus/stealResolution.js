@@ -3,6 +3,7 @@ import { awardClassExp, isPromoted, scaledLevel } from "../exp.js";
 import { animateExpAward } from "./levelUpMenu.js";
 import { recordUnitProgress } from "../strongholds.js";
 import { rollPromotionShop } from "../cpu.js";
+import { resolveOverflow } from "./discardMenu.js";
 
 // 10 + (target level - thief level), +10 to the target's level if it is
 // promoted, minimum 1. awardClassExp applies the EXP multiplier.
@@ -30,6 +31,8 @@ export async function resolveSteal(thief, victim, index) {
   } catch (error) {
     console.error("Steal EXP failed:", error);
   }
+  
+    await resolveOverflow(thief);
 
   return item;
 }
