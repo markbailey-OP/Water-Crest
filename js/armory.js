@@ -123,9 +123,18 @@ export function applyArmory(unit, fort) {
 
   if (!list?.some(entry => entry.bought)) return false;
 
+  const rolled = unit.inventory ?? [];
+
   unit.inventory = list
     .slice(0, MAX_INVENTORY)
-    .map(entry => createItemByKey(entry.cls))
+    .map((entry, index) => {
+      const item = createItemByKey(entry.cls);
+
+      // Unbought monster weapons keep this unit's own random roll.
+      return !entry.bought && item?.rank === null && rolled[index]?.rank === null
+        ? rolled[index]
+        : item;
+    })
     .filter(Boolean);
 
   unit.equippedWeapon = null;

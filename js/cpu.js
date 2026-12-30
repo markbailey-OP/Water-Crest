@@ -738,7 +738,7 @@ function canStealNow(unit) {
 
 // Plunder items (braces) first, then the most valuable item.
 function stealValue(item) {
-  if (item.plunder) return 1_000_000;
+  if (isBraceItem(item)) return 1_000_000;
 
   return Number.isFinite(item.worth) ? item.worth : 0;
 }

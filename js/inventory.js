@@ -133,13 +133,29 @@ const DEFAULT_ITEMS = {
 
 // Monsters without ordinary weapon ranks receive a weapon
 // appropriate to their class.
+
+// Picks one of the makers at random each time.
+const oneOf = (...makers) => () =>
+  makers[Math.floor(Math.random() * makers.length)]();
+
+// 50/50: the stronger plain claw or the poison claw.
+const basicClaw = oneOf(
+  () => new Items.RottenClaw(),
+  () => new Items.PoisonClaw()
+);
+const highClaw = oneOf(
+  () => new Items.SharpClaw(),
+  () => new Items.LethalTalon(),
+  () => new Items.FetidClaw()
+);
+
 // Class name -> factory, or a list of factories for several weapons.
 const MONSTER_DEFAULT_ITEMS = {
-  Revenant: () => new Items.RottenClaw(),
-  Entombed: () => new Items.SharpClaw(),
+  Revenant: basicClaw,
+  Entombed: highClaw,
 
-  Bael: () => new Items.PoisonClaw(),
-  ElderBael: () => new Items.LethalTalon(),
+  Bael: basicClaw,
+  ElderBael: highClaw,
 
   MautheDoog: () => new Items.FieryFang(),
   Gwyllgi: () => new Items.Hellfang(),
@@ -147,9 +163,12 @@ const MONSTER_DEFAULT_ITEMS = {
   Mogall: () => new Items.EvilEye(),
   ArchMogall: () => new Items.CrimsonEye(),
 
-  Gorgon: () => new Items.DemonSurge(),
+  Gorgon: [
+    () => new Items.DemonSurge(),
+    oneOf(() => new Items.Shadowshot(), () => new Items.Stone())
+  ],
   GorgonEgg: () => new Items.Stone(),
-  
+
   Manakete: () => new Items.Dragonstone(),
   DracoZombie: () => new Items.WretchedAir(),
 
@@ -160,17 +179,23 @@ export function hasMonsterWeapon(className) {
   return Object.hasOwn(MONSTER_DEFAULT_ITEMS, className);
 }
 
+// Returns the weapons added (as many as fit).
 export function giveMonsterWeapon(unit) {
-  const make = MONSTER_DEFAULT_ITEMS[unit?.className];
+  const entry = MONSTER_DEFAULT_ITEMS[unit?.className];
 
-  if (!make || (unit.inventory?.length ?? 0) >= MAX_INVENTORY) return null;
+  if (!entry) return [];
 
-  const item = make();
+  const given = [];
 
-  addItem(unit, item);
+  for (const make of [entry].flat()) {
+    if ((unit.inventory?.length ?? 0) >= MAX_INVENTORY) break;
+
+    given.push(addItem(unit, make()));
+  }
+
   equipNextAvailableWeapon(unit);
 
-  return item;
+  return given;
 }
 
 const RANKS = ["E", "D", "C", "B", "A", "S"];
@@ -203,12 +228,7 @@ export function giveDefaultWeapon(unit) {
   const startingItems = [];
 
   // Monster-specific weapons take priority.
-  const monsterWeapon = MONSTER_DEFAULT_ITEMS[unit.className];
-
-    if (hasMonsterWeapon(unit.className)) {
-    const item = giveMonsterWeapon(unit);
-    return item ? [item] : [];
-  }
+  if (hasMonsterWeapon(unit.className)) return giveMonsterWeapon(unit);
 
   const weaponRanks = unit.weaponRanks ?? {};
 
@@ -362,7 +382,6 @@ export function plunderItems(from, to) {
 
   for (const item of [...(from.inventory ?? [])]) {
     if (!item.plunder) continue;
-    if ((to.inventory?.length ?? 0) >= MAX_INVENTORY) break;
 
     from.inventory.splice(from.inventory.indexOf(item), 1);
 

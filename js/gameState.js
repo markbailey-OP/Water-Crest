@@ -31,13 +31,15 @@ export const TEAM_COLORS = {
 export const DEFAULT_RULES = {
   rosters: { 1: "human", 2: "human", 3: "monster", 4: "monster" },
   win: { fortPercent: 75, throneCapture: true, contenders: [1, 2] },
-  fog: false
+  fog: false,
+  shopUnits: {}
 };
 
 const copyRules = source => ({
   rosters: { ...source.rosters },
   win: { ...source.win, contenders: [...source.win.contenders] },
-  fog: source.fog === true
+  fog: source.fog === true,
+  shopUnits: { ...source.shopUnits }
 });
 
 export const rules = copyRules(DEFAULT_RULES);
@@ -49,7 +51,7 @@ const isTeam = team =>
 // Anything missing or invalid keeps its default, so partial maps are fine.
 export function setRules(overrides = {}) {
   const next = copyRules(DEFAULT_RULES);
-const { rosters, win, fog } = overrides ?? {};
+const { rosters, win, fog, shopUnits } = overrides ?? {};
 
   for (const team of Object.keys(next.rosters)) {
     const type = rosters?.[team];
@@ -74,7 +76,16 @@ const { rosters, win, fog } = overrides ?? {};
   }
   
     if (typeof fog === "boolean") next.fog = fog;
+    
+  for (let team = 1; team <= TEAM_COUNT; team++) {
+    const list = shopUnits?.[team];
 
+    if (list instanceof Set || Array.isArray(list)) {
+      next.shopUnits[team] = [...list];
+    }
+  }
+
+  rules.shopUnits = next.shopUnits;
   rules.rosters = next.rosters;
   rules.win = next.win;
   rules.fog = next.fog;
@@ -82,6 +93,8 @@ const { rosters, win, fog } = overrides ?? {};
 
 // "human" or "monster".
 export const getRosterType = team => rules.rosters[team] ?? "human";
+// This team's map-defined shop classes, or null for the normal rules.
+export const getShopList = team => rules.shopUnits[team] ?? null;
 
 // ==========================================
 // SELECTION AND TARGETING

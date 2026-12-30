@@ -666,7 +666,7 @@ export const CLASS_DATA = {
     terrFactor: "flier",
     ranks: { lance: "D" },
     promotionGains: {
-      Falcoknight: { hp: 5, str: 2, skl: 0, spd: 2,
+      Falconknight: { hp: 5, str: 2, skl: 0, spd: 2,
         def: 2, res: 2, con: 1, move: 1 },
       WyvernKnight: { hp: 3, str: 2, skl: 1, spd: 2,
         def: 1, res: 1, con: 4, move: 1 }

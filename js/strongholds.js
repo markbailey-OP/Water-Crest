@@ -2,7 +2,8 @@ import {
   gameGrid, 
   TEAM_COUNT, 
   getRosterType,
-  addGold
+  addGold,
+  getShopList
 } from "./gameState.js";
 import {
   isPromoted,
@@ -102,6 +103,18 @@ export function getPromotionSource(team, className) {
   return PROMOTION_SOURCES[team]?.[className] ?? null;
 }
 
+// A listed class can be bought before the team has promoted into it, so
+// build it from a class that normally promotes into it.
+function getBuildSource(team, className) {
+  const known = getPromotionSource(team, className);
+
+  if (known || !getShopList(team)) return known;
+
+  return Object.keys(Units.CLASS_DATA).find(
+    name => Units.CLASS_DATA[name].promotionGains?.[className]
+  ) ?? null;
+}
+
 export function getPromotionSources() {
   const saved = {};
 
@@ -164,7 +177,7 @@ export function addPurchasedClassToFort(fort, className) {
   delete fort.statBoosts?.[className];
   delete fort.weaponExpRecords?.[className];
 
-  const from = getPromotionSource(fort.owner, className);
+const from = getBuildSource(fort.owner, className);
 
   if (from) {
     fort.promotions ??= {};
@@ -1342,7 +1355,7 @@ function recordFor(className, team, promotions, bought) {
   if (own) return own;
   if (!bought) return null;
 
-  const from = getPromotionSource(team, className);
+const from = getBuildSource(team, className);
 
   return from
     ? { from, fromLevel: PROMOTION_LEVEL, bought: true }

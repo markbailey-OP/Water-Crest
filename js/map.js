@@ -94,7 +94,8 @@ export async function loadMap(id) {
   MAP_RULES = {
     rosters: data.TEAM_ROSTERS,
     win: data.WIN_RULES,
-    fog: data.FOG_OF_WAR === true
+    fog: data.FOG_OF_WAR === true,
+    shopUnits: data.SHOP_UNITS
   };
   FORT_LISTS = Array.isArray(data.FORT_LISTS) ? data.FORT_LISTS : [];
   DOOR_OWNERS = Array.isArray(data.DOOR_OWNERS) ? data.DOOR_OWNERS : [];

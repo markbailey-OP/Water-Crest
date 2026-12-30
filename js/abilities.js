@@ -2,7 +2,6 @@ import { gameGrid } from "./gameState.js";
 import { scaledLevel } from "./exp.js";
 import { isImmobile } from "./status.js";
 import {
-  MAX_INVENTORY,
   addItem,
   equipNextAvailableWeapon
 } from "./inventory.js";
@@ -81,12 +80,11 @@ export function stealItem(thief, victim, index) {
 
   if (!thief || !item || !isStealable(item)) return null;
 
-  if ((thief.inventory?.length ?? 0) >= MAX_INVENTORY) return null;
-
   victim.inventory.splice(index, 1);
 
   if (victim.equippedWeapon === item) victim.equippedWeapon = null;
   item.equipped = false;
+  item.plunder = true;
 
   addItem(thief, item);
 
