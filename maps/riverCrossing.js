@@ -10,6 +10,11 @@ export const WIN_RULES = {
   contenders: [1, 2, 3, 4]     // the teams that can win
 };
 
+export const SHOP_UNITS = {
+  1: new Set(["Trainee", "Recruit", "Journeyman", "Pupil", "Archer", "Cleric", "Troubadour", "Dancer", "Theif", "WyvernRider", "PegasusKnight"]),
+  3: new Set(["Trainee", "Recruit", "Journeyman", "Pupil", "Archer", "Cleric", "Troubadour", "Dancer", "Theif", "WyvernRider", "PegasusKnight"])
+};
+
 export const MAP_LAYOUT = `
 h	$	.	.	~	~	.	.	T	.	.	.	T	~	~	T	.	.	.	~	~	.	.	$	h
 H	.	O	.	~	.	.	.	.	.	T	.	T	.	~	T	.	O	.	.	~	.	O	.	H
