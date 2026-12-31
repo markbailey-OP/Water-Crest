@@ -72,6 +72,7 @@ import { recordUnitProgress } from "../strongholds.js";
 import { recordKill, recordDeath } from "../stats.js";
 import { deliverJuna } from "../junaReward.js";
 import { resolveOverflow } from "./discardMenu.js";
+import { noteAttack } from "../replay.js";
 
 
 // Weapons live in inventory, except a crewed ballista, which is on the tile.
@@ -620,6 +621,7 @@ export async function performAttack(weapon) {
   const target = attack.target;
 
   if (!target) return;
+  noteAttack(attacker, target.x, target.y);
 
   // Terrain attacks deal damage to WeakWalls and Snags.
     if (target.type === "terrain") {

@@ -164,7 +164,7 @@ function itemsPage(unit) {
 
         return `
           <div class="ud-item" data-tip="${escapeHtml(itemTip(unit, item))}">
-            <span class="${equipped ? "inventory-item-name equipped" : ""}">
+            <span class="inventory-item-name ${equipped ? "equipped" : ""} ${item.plunder ? "plunder" : ""}">
               ${escapeHtml(item.name)}${equipped ? " [E]" : ""}
             </span>
             <span>${escapeHtml(usesLabel(item))}</span>

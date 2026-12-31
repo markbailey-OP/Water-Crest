@@ -17,6 +17,7 @@ let clickAttached = false;
 let chosenMap = null;
 let allowedTeams = [];
 let humanPicks = new Set();
+let byFile = false;
 
 const rootElement = () => document.getElementById("titleScreen");
 const menuElement = () => document.getElementById("titleMenu");
@@ -98,17 +99,20 @@ function render() {
         </button>`).join("") +
       `<button type="button" data-action="back">BACK</button>`;
   } else if (screen === "teams") {
-  menu.innerHTML =
-    `<h2 class="title-heading">CONTROLLERS</h2>` +
-    allowedTeams.map(team => `
-      <button type="button" data-action="toggle-team"
-              data-team="${team}">
-        ${escapeHtml(TEAM_NAMES[team])}:
-        ${humanPicks.has(team) ? "HUMAN" : "CPU"}
-      </button>`).join("") +
-    `<p class="title-sub">Other teams are always CPU.</p>
-     <button type="button" data-action="start">START</button>
-     <button type="button" data-action="back">BACK</button>`;
+    menu.innerHTML =
+      `<h2 class="title-heading">CONTROLLERS</h2>` +
+      allowedTeams.map(team => `
+        <button type="button" data-action="toggle-team"
+                data-team="${team}">
+          ${escapeHtml(TEAM_NAMES[team])}:
+          ${humanPicks.has(team) ? "HUMAN" : "CPU"}
+        </button>`).join("") +
+      `<p class="title-sub">Other teams are always CPU.</p>` +
+      (humanPicks.size > 1
+        ? `<button type="button" data-action="toggle-file">PLAY: ${byFile ? "BY FILE" : "SAME DEVICE"}</button>`
+        : "") +
+      `<button type="button" data-action="start">START</button>
+       <button type="button" data-action="back">BACK</button>`;
   } else {
     menu.innerHTML = `
       <button type="button" data-action="new">NEW GAME</button>
@@ -196,7 +200,7 @@ async function startGame() {
   setMessage("");
 
   try {
-    await handlers.onNewGame(chosenMap, [...humanPicks]);
+    await handlers.onNewGame(chosenMap, [...humanPicks], byFile && humanPicks.size > 1);
   } catch (error) {
     console.error("New game failed:", error);
     setMessage(error?.message || "Could not start that map.");
@@ -235,6 +239,10 @@ function handleAction(action, button) {
 	case "toggle-team":
 	  toggleTeam(Number(button.dataset.team));
 	  break;
+	
+    case "toggle-file": 
+      byFile = !byFile; render(); 
+      break;
 	
 	case "start":
 	  startGame();

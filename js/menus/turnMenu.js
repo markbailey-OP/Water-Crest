@@ -30,6 +30,12 @@ import { isGameOver } from "../victory.js";
 import { setViewTeam, decayLights } from "../fog.js";
 import { rollChests } from "../chests.js";
 import { deliverJuna } from "../junaReward.js";
+import { 
+  record, 
+  noteHumanEnd, 
+  needsHandoff, 
+  showHandoff } 
+from "../replay.js";
 
 // ==========================================
 // TURN MANAGEMENT
@@ -41,6 +47,9 @@ export function endTurn() {
   // Do not end the turn while a unit is selected, a move is
   // waiting for confirmation, or an attack is in progress.
   if (sel.bool || getPendingMove() || getActiveAttack()) return;
+  
+  record();
+  if (!isCpuSide(side)) noteHumanEnd(side);
 
   tickThrones(side);          // the side that is ending
   tickStatuses(side);         // its sleep, silence and berserk count down
@@ -70,9 +79,9 @@ export function endTurn() {
 
   // The CPU plays its units, then ends its own turn. On a human side,
   // berserk units act first, then the player takes over.
-  if (isCpuSide(side)) {
-    runCpuTurn(side).finally(endTurn);
-  } else {
-    runBerserkUnits(side);
-  }
+  record();
+
+  if (isCpuSide(side)) runCpuTurn(side).finally(endTurn);
+  else if (needsHandoff()) showHandoff();
+  else runBerserkUnits(side);
 }
