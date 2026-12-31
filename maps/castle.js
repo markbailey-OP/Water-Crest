@@ -1,4 +1,4 @@
-export const HUMAN_TEAMS = [1, 2, 3];     // teams a player may control. Teams not in list default to CPU if present 
+export const HUMAN_TEAMS = [1, 2 ];     // teams a player may control. Teams not in list default to CPU if present 
 
 // "human" = trainee classes, "monster" = monster classes. Any mix of 4 teams.
 export const TEAM_ROSTERS = { 1: "human", 2: "human", 3: "monster" };
