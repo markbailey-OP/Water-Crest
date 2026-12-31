@@ -99,6 +99,7 @@ import { isGameOver } from "./victory.js";
 import { currentVision } from "./fog.js";
 import { canPlaceUnit } from "./menus/shopMenu.js";
 import { discardJuna } from "./junaReward.js";
+import { record } from "./replay.js";
 import { 
   canOpenDoors, 
   getAdjacentLockedDoors, 
@@ -546,6 +547,7 @@ async function executeAttack(unit, from, best) {
     // If performAttack bailed out early, don't leave an attack hanging.
     clearActiveAttack();
   }
+  record();
 }
 
 // ==========================================
@@ -2101,6 +2103,7 @@ export async function runCpuTurn(team) {
         console.error("CPU unit failed:", error);
       } finally {
         if (getUnitPosition(unit)) unit.hasMoved = true;
+        record();
       }
     }
   } finally {

@@ -31,6 +31,7 @@ import { setMapDirty } from "./gameArea.js";
 import { getActiveAttack, getPendingMove } from "./menus/attackState.js";
 import { showToast } from "./utils.js";
 import { getStatsSave, setStatsSave } from "./stats.js";
+import { getReplaySave, setReplaySave } from "./replay.js";
 
 // ==========================================
 // FORMAT
@@ -137,7 +138,8 @@ export function serializeGame() {
     promotionSources: getPromotionSources(),
     stats: getStatsSave(),
     cursor: gameCursor ? { x: gameCursor.x, y: gameCursor.y } : null,
-    map: gameGrid.map(row => row.map(serializeTile))
+    map: gameGrid.map(row => row.map(serializeTile)),
+    replay: getReplaySave()
   };
 }
 
@@ -280,6 +282,7 @@ export function restoreGame(data) {
 );
   setTurnState(savedTurn, savedSide);
   setMapDirty(true);
+  setReplaySave(data.replay);
 }
 
 // ==========================================
@@ -292,7 +295,7 @@ const PICKER_ID = "watermarks-saves";
 
 const FILE_TYPES = [{
   description: "Water Marks save",
-  accept: { "application/json": [".json"] }
+  accept: { "application/json": [".json"], "text/plain": [".txt"] }
 }];
 
 function makeFileName() {
@@ -365,7 +368,7 @@ async function readFile() {
     const input = document.createElement("input");
 
     input.type = "file";
-    input.accept = ".json,application/json";
+    input.accept = ".json,.txt,application/json,text/plain";
 
     input.addEventListener("change", async () => {
       const file = input.files?.[0];

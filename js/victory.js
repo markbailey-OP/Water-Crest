@@ -1,6 +1,7 @@
 import { gameGrid, rules, TEAM_NAMES, TEAM_COLORS } from "./gameState.js";
 import { pushInputContext, popInputContext } from "./input.js";
 import { openStatsScreen } from "./menus/statsScreen.js";
+import { isByFile, sendGame } from "./replay.js";
 
 // ==========================================
 // WIN RULES
@@ -20,6 +21,7 @@ let inputContext = null;
 
 export const isGameOver = () => gameOver !== null;
 export const getGameResult = () => gameOver;
+export const declareResult = result => endGame(result);
 
 const isContender = team => rules.win.contenders.includes(team);
 
@@ -152,8 +154,15 @@ function showGameOver(result) {
   statsButton.type = "button";
   statsButton.textContent = "STATS";
   statsButton.addEventListener("click", () => openStatsScreen(result));
-
   box.append(title, detail, statsButton, viewButton, menuButton);
+  
+  if (isByFile()) {
+    const send = document.createElement("button");
+    send.textContent = "SEND GAME";
+    send.addEventListener("click", sendGame);
+    box.append(send);
+  }
+  
   overlay.appendChild(box);
   document.body.appendChild(overlay);
 

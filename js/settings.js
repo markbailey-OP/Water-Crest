@@ -125,8 +125,11 @@ export function setCpuActing(active) {
 }
 
 // Scales an animation duration in ms.
+let speedOverride = null;
+export function setSpeedOverride(scale) { speedOverride = scale; }
+
 export function animMs(ms) {
-  return ms * getSpeedLevel(cpuActing ? "cpuAnim" : "anim").scale;
+  return ms * (speedOverride ?? getSpeedLevel(cpuActing ? "cpuAnim" : "anim").scale);
 }
 
 // Scales a CPU pause in ms.

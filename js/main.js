@@ -83,6 +83,13 @@ import { updateTileInfo } from "./tileInfo.js";
 import { setViewTeam } from "./fog.js";
 import { rollChests } from "./chests.js";
 import { resetStats } from "./stats.js";
+import { 
+  resetReplay, 
+  recordWhenStable, 
+  isByFile, 
+  getSavedResult, 
+  startTurn 
+} from "./replay.js";
 
 
 // Created when a game starts (after the title screen).
@@ -250,6 +257,7 @@ function updateGameArea() {
   updateTileInfo(gameCursor);
   updateUnitInfo(gameCursor);
   advanceTime();
+  recordWhenStable();
 }
 
 // Runs once the map and units exist, whether new or loaded.
@@ -265,9 +273,14 @@ function beginPlay(cursorStart = null) {
   attachCanvasListener();
   updateTurnDisplay();
   
-  checkVictory();
+  if (!isByFile()) checkVictory();
   
     setViewTeam(isCpuSide(side) ? (getHumanTeams()[0] ?? side) : side);
+    
+  if (isByFile() && (!isCpuSide(side) || getSavedResult())) {
+    startTurn();
+    return;
+  }
 
   // A save made on a side that is now CPU-controlled picks up here.
   if (!isGameOver() && isCpuSide(side)) {           // CHANGED
@@ -275,7 +288,7 @@ function beginPlay(cursorStart = null) {
   }
 }
 
-async function startNewGame(mapId, humanTeams = [1]) {
+async function startNewGame(mapId, humanTeams = [1], byFile = false){
   await loadMap(mapId);
 
   setRules(MAP_RULES);               // rosters and win rules from the map
@@ -286,6 +299,7 @@ async function startNewGame(mapId, humanTeams = [1]) {
   assignFortIndexes();
   applyFortLists();
   placeStartingUnits();
+  resetReplay(byFile);
 
   setTurnState(1, getFirstTeam());   // first team that has anything on the map
   rollChests(getFirstTeam());   
