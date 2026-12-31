@@ -721,7 +721,7 @@ canvas {
   --accent-hover: #385638;
   --gold: #c5a65c;
 
-  --equipped-item-color: #315d32;
+  --equipped-item-color: #805400;
 
   --selection-bg: #385e39;
   --selection-text: #fff;
@@ -2230,3 +2230,38 @@ body {
   color: var(--selection-text, #fff);
   outline: 1px solid var(--gold, #c6a75b);
 }
+
+#unitDetailsPanel .ud-tip-selected .inventory-item-name.plunder { color: #a8f0a8; }
+
+:root[data-theme="forest"] #unitDetailsPanel .ud-tip-selected:not(.ud-stat),
+:root[data-theme="royal"] #unitDetailsPanel .ud-tip-selected:not(.ud-stat) {
+  background: #e0cc7a;
+  color: #1c2126;
+}
+:root[data-theme="forest"] #unitDetailsPanel .ud-tip-selected .inventory-item-name.equipped,
+:root[data-theme="royal"] #unitDetailsPanel .ud-tip-selected .inventory-item-name.equipped { color: var(--equipped-item-color); }
+:root[data-theme="forest"] #unitDetailsPanel .ud-tip-selected .inventory-item-name.plunder,
+:root[data-theme="royal"] #unitDetailsPanel .ud-tip-selected .inventory-item-name.plunder { color: #14702a; }
+
+:root[data-theme="dark"] #unitDetailsPanel .ud-tip-selected.ud-tip-selected {
+  background: #b8a64e;
+  color: #000;
+}
+:root[data-theme="dark"] #unitDetailsPanel .ud-tip-selected .ud-bar { opacity: .25; }
+:root[data-theme="dark"] #unitDetailsPanel .ud-tip-selected .ud-stat-text span { color: #000 !important; text-shadow: none; }
+:root[data-theme="dark"] #unitDetailsPanel .ud-tip-selected .inventory-item-name.equipped { color: #0a2e8a; }
+:root[data-theme="dark"] #unitDetailsPanel .ud-tip-selected .inventory-item-name.plunder { color: #0b5416; }
+
+/* Play by file */
+#handoffScreen {
+  position: fixed; inset: 0; z-index: 9600;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--page-bg, #202326);
+}
+#handoffScreen button.menu-option-selected,
+#replayBar button.menu-option-selected { outline: 3px solid var(--gold); }
+#replayBar {
+  position: absolute; bottom: 8px; left: 8px; right: 8px; z-index: 3000;
+  display: flex; gap: 4px;
+}
+#replayBar button { flex: 1; min-height: 34px; font-weight: bold; }
