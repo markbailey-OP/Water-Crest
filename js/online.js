@@ -23,7 +23,7 @@ export function loadFirebase() {
   return loading ??= Promise.all(
     ["app", "auth", "database"].map(n => import(`${SDK}${n}.js`))
   ).then(async ([app, a, d]) => {
-    const instance = app.initializeApp(config);
+    const instance = app.initializeApp(firebaseConfig);
 
     fb = { a, d, auth: a.getAuth(instance), db: d.getDatabase(instance) };
     await fb.auth.authStateReady();
