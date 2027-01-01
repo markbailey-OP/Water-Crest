@@ -4,12 +4,13 @@ import { setSpeedOverride, animMs } from "./settings.js";
 import { startMoveAnimation, waitForMoves } from "./sprites.js";
 import { setAlert } from "./gameArea.js";
 import { currentVision, setViewTeam } from "./fog.js";
-import { sleep } from "./utils.js";
+import { sleep, showToast } from "./utils.js";
 import { getPendingMove, getActiveAttack } from "./menus/attackState.js";
 import { animateTerrainStrike } from "./menus/combatAnimation.js";
 import { isCpuSide, getHumanTeams, runBerserkUnits } from "./cpu.js";
 import { serializeGame } from "./saveGame.js";
 import { getGameResult, declareResult } from "./victory.js";
+import { isOnline, uploadTurn } from "./online.js";
 
 let state = null;   // null = not playing by file
 let last = new Map();
@@ -22,6 +23,17 @@ export const isByFile = () => state !== null;
 export const getSavedResult = () => state?.result ?? null;
 
 const idOf = unit => (unit.rid ??= state.nextId++);
+
+const upload = team => uploadTurn(team).then(
+  () => showToast("Turn sent."),
+  () => showToast("Send failed. Tap SEND GAME.")
+);
+
+export function sendResult() {
+  record();
+  if (!isCpuSide(side)) state.lastHuman = side;
+  if (isOnline()) upload(getHumanTeams().find(t => t !== state.lastHuman));
+}
 
 function snapshot() {
   const map = new Map();
@@ -351,7 +363,8 @@ export function showHandoff() {
     b.classList.toggle("menu-option-selected", i === index));
   const move = () => { index = 1 - index; highlight(); };
 
-  buttons[0].addEventListener("click", sendGame);
+  buttons[0].addEventListener("click", () => isOnline() ? upload(side) : sendGame());
+  if (isOnline()) upload(side);
   buttons[1].addEventListener("click", () => location.reload());
 
   pushInputContext({

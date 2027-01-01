@@ -307,8 +307,8 @@ async function startNewGame(mapId, humanTeams = [1], byFile = false){
 }
 
 // Resolves quietly if the player cancels the picker; throws on a bad file.
-async function loadSavedGame() {
-  const data = await pickSaveFile();
+async function loadSavedGame(data = null) {
+  data ??= await pickSaveFile(); 
 
   if (!data) return;
 
