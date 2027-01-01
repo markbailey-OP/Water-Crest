@@ -3,6 +3,15 @@ import { THEMES, getTheme, setTheme } from "../settings.js";
 import { escapeHtml } from "../utils.js";
 import { getMapList, loadMap, HUMAN_TEAMS } from "../map.js";
 import { TEAM_NAMES, TEAM_COUNT } from "../gameState.js";
+import { 
+  loadFirebase, 
+  currentUser, 
+  signIn, 
+  createGame, 
+  listGames, 
+  joinGame, 
+  openGame 
+} from "../online.js";
 
 // ==========================================
 // STATE
@@ -17,7 +26,10 @@ let clickAttached = false;
 let chosenMap = null;
 let allowedTeams = [];
 let humanPicks = new Set();
-let byFile = false;
+let playMode = 0;   // 0 same device, 1 by file, 2 online
+let games = [];
+
+const MODES = ["SAME DEVICE", "BY FILE", "ONLINE"];
 
 const rootElement = () => document.getElementById("titleScreen");
 const menuElement = () => document.getElementById("titleMenu");
@@ -109,19 +121,41 @@ function render() {
         </button>`).join("") +
       `<p class="title-sub">Other teams are always CPU.</p>` +
       (humanPicks.size > 1
-        ? `<button type="button" data-action="toggle-file">PLAY: ${byFile ? "BY FILE" : "SAME DEVICE"}</button>`
+        ? `<button type="button" data-action="toggle-file">PLAY: ${MODES[playMode]}</button>`
         : "") +
       `<button type="button" data-action="start">START</button>
        <button type="button" data-action="back">BACK</button>`;
+ } else if (screen === "online") {
+    menu.innerHTML =
+      (currentUser()
+        ? games.map(g => `<button type="button" data-action="open" data-id="${escapeHtml(g.id)}">
+            ${escapeHtml(g.id)}: ${g.mine ? "YOUR TURN" : "WAITING"}</button>`).join("") +
+          `<button type="button" data-action="join">JOIN BY CODE</button>`
+        : `<button type="button" data-action="signin">SIGN IN WITH GOOGLE</button>`) +
+      `<button type="button" data-action="back">BACK</button>`;
   } else {
     menu.innerHTML = `
       <button type="button" data-action="new">NEW GAME</button>
       <button type="button" data-action="load">LOAD GAME</button>
+      <button type="button" data-action="online">ONLINE</button>
       <button type="button" data-action="settings">SETTINGS</button>
     `;
   }
 
   updateHighlight();
+}
+
+async function online(task) {
+  setMessage("Connecting...");
+
+  try {
+    await loadFirebase();
+    await task?.();
+    games = currentUser() ? await listGames() : [];
+    if (screen === "online") { render(); setMessage(""); }
+  } catch (error) {
+    setMessage(error.message);
+  }
 }
 
 function showScreen(next) {
@@ -200,7 +234,20 @@ async function startGame() {
   setMessage("");
 
   try {
-    await handlers.onNewGame(chosenMap, [...humanPicks], byFile && humanPicks.size > 1);
+    const mode = humanPicks.size > 1 ? playMode : 0;
+
+    if (mode === 2) {
+      await loadFirebase();
+      if (!currentUser()) throw new Error("Sign in under ONLINE first.");
+    }
+
+    await handlers.onNewGame(chosenMap, [...humanPicks], mode > 0);
+
+    if (mode === 2) {
+      const id = await createGame();
+      prompt("Send your opponent this code", id);
+    }
+    
   } catch (error) {
     console.error("New game failed:", error);
     setMessage(error?.message || "Could not start that map.");
@@ -240,9 +287,29 @@ function handleAction(action, button) {
 	  toggleTeam(Number(button.dataset.team));
 	  break;
 	
-    case "toggle-file": 
-      byFile = !byFile; render(); 
+    case "toggle-file":
+      playMode = (playMode + 1) % 3; render();
       break;
+      
+    case "online":
+      showScreen("online"); online();
+      break;
+      
+    case "signin":
+      online(signIn);
+      break;
+      
+    case "join": {
+      const code = prompt("Game code")?.trim().toLowerCase();
+      if (code && /^[a-z0-9]+$/.test(code)) online(() => joinGame(code));
+      break;
+    }
+    case "open": {
+      const game = games.find(g => g.id === button.dataset.id);
+      if (!game.mine) { online(); setMessage("Waiting for your opponent."); break; }
+      openGame(game.id).then(handlers.onLoadGame).catch(e => setMessage(e.message));
+      break;
+    }
 	
 	case "start":
 	  startGame();
